@@ -7,13 +7,10 @@ spring:
   config:
     import: optional:configserver:http://localhost:9999
   cloud:
-    discovery:
-      enabled: false
-    config:
-      enabled: false
     gateway:
       server:
         webflux:
+          # Routes statiques (parties 3 et 4)
           routes:
             - id: r1
               uri: http://localhost:8081
@@ -23,6 +20,14 @@ spring:
               uri: http://localhost:8082
               predicates:
                 - Path=/products/**
+# Les routes dynamiques (partie 6) sont declarees dans GatewayServiceApplication
+
+eureka:
+  instance:
+    prefer-ip-address: true
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka
 
 management:
   endpoints:
