@@ -1,0 +1,21 @@
+<div class="card">
+  <div class="card-header"><h4 class="mb-0">Liste des clients</h4></div>
+  <div class="card-body">
+    @if (error()) { <div class="alert alert-danger">{{ error() }}</div> }
+    <table class="table table-striped">
+      <thead>
+        <tr><th>ID</th><th>Nom</th><th>Email</th><th></th></tr>
+      </thead>
+      <tbody>
+        @for (c of customers(); track c.id) {
+          <tr>
+            <td>{{ c.id }}</td>
+            <td>{{ c.name }}</td>
+            <td>{{ c.email }}</td>
+            <td><button class="btn btn-sm btn-success" (click)="showBills(c)">Factures</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

@@ -1,0 +1,21 @@
+<div class="card">
+  <div class="card-header"><h4 class="mb-0">Liste des produits</h4></div>
+  <div class="card-body">
+    @if (error()) { <div class="alert alert-danger">{{ error() }}</div> }
+    <table class="table table-striped">
+      <thead>
+        <tr><th>ID</th><th>Nom</th><th>Prix (DH)</th><th>Quantité</th></tr>
+      </thead>
+      <tbody>
+        @for (p of products(); track p.id) {
+          <tr>
+            <td>{{ p.id }}</td>
+            <td>{{ p.name }}</td>
+            <td>{{ p.price | number:'1.2-2' }}</td>
+            <td>{{ p.quantity }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

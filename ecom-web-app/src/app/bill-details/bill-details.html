@@ -1,0 +1,28 @@
+@if (error()) { <div class="alert alert-danger">{{ error() }}</div> }
+@if (bill(); as b) {
+  <div class="card">
+    <div class="card-header"><h4 class="mb-0">Facture n° {{ b.id }}</h4></div>
+    <div class="card-body">
+      <p><strong>Date :</strong> {{ b.billingDate | date:'dd/MM/yyyy' }}</p>
+      <p><strong>Client :</strong> {{ b.customer?.name }} ({{ b.customer?.email }})</p>
+      <table class="table table-bordered">
+        <thead>
+          <tr><th>Produit</th><th>Prix unitaire</th><th>Quantité</th><th>Montant</th></tr>
+        </thead>
+        <tbody>
+          @for (pi of b.productItems; track pi.id) {
+            <tr>
+              <td>{{ pi.product?.name }}</td>
+              <td>{{ pi.unitPrice | number:'1.2-2' }}</td>
+              <td>{{ pi.quantity }}</td>
+              <td>{{ pi.unitPrice * pi.quantity | number:'1.2-2' }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr><th colspan="3" class="text-end">Total</th><th>{{ total() | number:'1.2-2' }} DH</th></tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+}
