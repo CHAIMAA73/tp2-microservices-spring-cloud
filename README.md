@@ -20,7 +20,7 @@ Créer une application basée sur une architecture micro-services qui permet de 
                          ┌─────────▼──────────┐
                          │  Gateway Service   │  :8888
                          └─────────┬──────────┘
-                                   │ routage dynamique
+                                   │ routage statique + dynamique
          ┌─────────────────────────┼─────────────────────────┐
          │                         │                         │
 ┌────────▼─────────┐   ┌───────────▼────────┐   ┌────────────▼───────┐
@@ -50,110 +50,113 @@ Créer une application basée sur une architecture micro-services qui permet de 
 
 ## 3. Customer-service
 
-Micro-service de gestion des clients. L'entité `Customer` (id, name, email) est exposée automatiquement en API REST grâce à `@RepositoryRestResource`. Une projection `fullCustomer` permet de choisir les champs retournés.
+Micro-service de gestion des clients. L'entité `Customer` (id, name, email) est stockée dans une base H2 et exposée automatiquement en API REST grâce à `@RepositoryRestResource`. Une projection `fullCustomer` permet de choisir les champs retournés.
 
-![Figure 1](captures/1-customer-console.png)  
+![Figure 1](captures/customer-console.png)  
 *Figure 1 : Démarrage du micro-service customer-service et insertion des clients*
 
-![Figure 2](captures/2-customers-list.png)  
-*Figure 2 : Liste des clients exposée par Spring Data REST*
+![Figure 2](captures/customer-by-id.png)  
+*Figure 2 : Consultation d'un client par son identifiant*
 
-![Figure 3](captures/3-customer-by-id.png)  
-*Figure 3 : Consultation d'un client par son identifiant*
-
-![Figure 4](captures/4-customers-projection.png)  
-*Figure 4 : Liste des clients avec la projection fullCustomer*
+![Figure 3](captures/customers-projection.png)  
+*Figure 3 : Liste des clients avec la projection fullCustomer*
 
 ## 4. Inventory-service
 
-Micro-service de gestion des produits. L'entité `Product` (id UUID, name, price, quantity) est exposée en API REST.
+Micro-service de gestion des produits. L'entité `Product` (id UUID, name, price, quantity) est exposée en API REST avec Spring Data REST.
 
-![Figure 5](captures/5-inventory-console.png)  
-*Figure 5 : Démarrage du micro-service inventory-service et insertion des produits*
+![Figure 4](captures/inventory-console.png)  
+*Figure 4 : Démarrage du micro-service inventory-service et insertion des produits*
 
-![Figure 6](captures/6-products-list.png)  
-*Figure 6 : Liste des produits exposée par Spring Data REST*
+![Figure 5](captures/products-list.png)  
+*Figure 5 : Liste des produits exposée par Spring Data REST*
 
-![Figure 7](captures/7-product-by-id.png)  
-*Figure 7 : Consultation d'un produit par son identifiant*
+![Figure 6](captures/product-by-id.png)  
+*Figure 6 : Consultation d'un produit par son identifiant*
 
 ## 5. Gateway et configuration statique des routes
 
-La Gateway (Spring Cloud Gateway, basée sur WebFlux/Netty) est le point d'entrée unique. Dans un premier temps, les routes sont définies de façon statique dans `application.yml` : `/customers/**` vers le port 8081 et `/products/**` vers le port 8082.
+La Gateway (Spring Cloud Gateway, basée sur WebFlux/Netty, port 8888) est le point d'entrée unique de l'application. Les routes statiques sont définies dans `application.yml` : `/customers/**` est redirigé vers le port 8081 et `/products/**` vers le port 8082.
 
-![Figure 8](captures/8-gateway-console.png)  
-*Figure 8 : Démarrage de la Gateway Spring Cloud sur le port 8888*
+```yaml
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: r1
+              uri: http://localhost:8081
+              predicates:
+                - Path=/customers/**
+            - id: r2
+              uri: http://localhost:8082
+              predicates:
+                - Path=/products/**
+```
 
-![Figure 9](captures/9-gateway-customers.png)  
-*Figure 9 : Accès aux clients via la Gateway (routage statique)*
+![Figure 7](captures/gateway-customers.png)  
+*Figure 7 : Accès aux clients via la Gateway (routage statique)*
 
-![Figure 10](captures/10-gateway-products.png)  
-*Figure 10 : Accès aux produits via la Gateway (routage statique)*
+![Figure 8](captures/gateway-products.png)  
+*Figure 8 : Accès aux produits via la Gateway (routage statique)*
 
 ## 6. Annuaire Eureka (Discovery Service)
 
-Le `discovery-service` est un serveur Eureka (`@EnableEurekaServer`). Chaque micro-service s'y enregistre au démarrage avec son nom et son adresse.
+Le `discovery-service` est un serveur Eureka (`@EnableEurekaServer`, port 8761). Chaque micro-service s'y enregistre au démarrage avec son nom (`CUSTOMER-SERVICE`, `INVENTORY-SERVICE`…) et son adresse, grâce à la dépendance Eureka Discovery Client et à la propriété :
 
-![Figure 11](captures/11-eureka-dashboard.png)  
-*Figure 11 : Tableau de bord Eureka avec les micro-services enregistrés*
+```properties
+eureka.client.service-url.defaultZone=http://localhost:8761/eureka
+```
 
 ## 7. Configuration dynamique des routes de la Gateway
 
-Les routes statiques sont remplacées par un bean `DiscoveryClientRouteDefinitionLocator` : la Gateway construit automatiquement une route pour chaque service enregistré dans Eureka. L'URL prend la forme `http://localhost:8888/NOM-DU-SERVICE/...`.
+En plus des routes statiques, la Gateway déclare un bean `DiscoveryClientRouteDefinitionLocator` : elle construit automatiquement une route pour chaque service enregistré dans Eureka. Un service est alors accessible par son nom, sans connaître son adresse : `http://localhost:8888/CUSTOMER-SERVICE/customers`.
 
-![Figure 12](captures/12-gateway-dynamic-customers.png)  
-*Figure 12 : Accès aux clients via la Gateway avec le routage dynamique*
-
-![Figure 13](captures/13-gateway-dynamic-products.png)  
-*Figure 13 : Accès aux produits via la Gateway avec le routage dynamique*
+```java
+@Bean
+DiscoveryClientRouteDefinitionLocator dynamicRoutes(ReactiveDiscoveryClient rdc,
+                                                    DiscoveryLocatorProperties dlp) {
+    return new DiscoveryClientRouteDefinitionLocator(rdc, dlp);
+}
+```
 
 ## 8. Billing-service avec OpenFeign
 
-Le service de facturation gère les entités `Bill` et `ProductItem`. Le client et les produits ne sont pas stockés dans sa base : ils sont récupérés auprès de `customer-service` et `inventory-service` grâce aux interfaces **OpenFeign** `CustomerRestClient` et `ProductRestClient`, en utilisant le nom des services enregistrés dans Eureka. L'endpoint `/fullBill/{id}` retourne une facture complète (client + produits).
+Le service de facturation gère les entités `Bill` (date, id du client, lignes de facture) et `ProductItem` (id du produit, quantité, prix unitaire). Le client et les produits ne sont pas stockés dans sa base : ils sont récupérés auprès de `customer-service` et `inventory-service` grâce aux interfaces **OpenFeign** `CustomerRestClient` et `ProductRestClient`, qui utilisent le nom des services enregistrés dans Eureka.
 
-![Figure 14](captures/14-billing-console.png)  
-*Figure 14 : Démarrage du billing-service et création des factures via OpenFeign*
+```java
+@FeignClient(name = "customer-service")
+public interface CustomerRestClient {
+    @GetMapping("/customers/{id}")
+    Customer getCustomerById(@PathVariable("id") Long id);
+}
+```
 
-![Figure 15](captures/15-bills-list.png)  
-*Figure 15 : Liste des factures exposée par Spring Data REST*
-
-![Figure 16](captures/16-fullbill.png)  
-*Figure 16 : Facture complète avec le client et les produits récupérés via OpenFeign*
-
-![Figure 17](captures/17-gateway-fullbill.png)  
-*Figure 17 : Accès à la facture complète via la Gateway*
+L'endpoint `/fullBill/{id}` retourne une facture complète, avec le client et le détail des produits.
 
 ## 9. Service de configuration (Config Server)
 
-Le `config-service` (`@EnableConfigServer`) lit les fichiers du dossier `config-repo` de ce dépôt GitHub : `application.properties` (configuration commune) et un fichier par service (`customer-service.properties`…). Grâce à `@RefreshScope` et à l'endpoint `/actuator/refresh`, une modification de la configuration est prise en compte sans redémarrer le service.
+Le `config-service` (`@EnableConfigServer`, port 9999) lit les fichiers du dossier `config-repo` de ce dépôt GitHub : `application.properties` (configuration commune à tous les services) et un fichier par service (`customer-service.properties`…).
 
-![Figure 18](captures/18-config-server.png)  
-*Figure 18 : Configuration de customer-service servie par le Config Server*
+![Figure 9](captures/config-server.png)  
+*Figure 9 : Configuration de customer-service servie par le Config Server*
 
-![Figure 19](captures/19-test-config.png)  
-*Figure 19 : Lecture des paramètres de configuration dans customer-service*
+Dans `customer-service`, le contrôleur `ConfigTestController` lit ces paramètres avec `@Value`. Grâce à `@RefreshScope`, une modification poussée sur GitHub est prise en compte **sans redémarrer** le service, après un appel à l'endpoint Actuator :
 
-![Figure 20](captures/20-test-config-refresh.png)  
-*Figure 20 : Prise en compte de la nouvelle configuration après /actuator/refresh*
+```bash
+curl.exe -X POST http://localhost:8081/actuator/refresh
+```
 
-![Figure 21](captures/21-eureka-all-services.png)  
-*Figure 21 : Tous les micro-services enregistrés dans l'annuaire Eureka*
+![Figure 10](captures/test-config.png)  
+*Figure 10 : Lecture des paramètres de configuration dans customer-service (x = 100)*
+
+![Figure 11](captures/test-config-refresh.png)  
+*Figure 11 : Prise en compte de la nouvelle valeur (x = 150) après /actuator/refresh, sans redémarrage*
 
 ## 10. Client Angular
 
-Le client Angular `ecom-web-app` consomme les micro-services uniquement à travers la Gateway (CORS autorisé pour `http://localhost:4200`).
-
-![Figure 22](captures/22-angular-products.png)  
-*Figure 22 : Client Angular — liste des produits*
-
-![Figure 23](captures/23-angular-customers.png)  
-*Figure 23 : Client Angular — liste des clients*
-
-![Figure 24](captures/24-angular-bills.png)  
-*Figure 24 : Client Angular — factures d'un client*
-
-![Figure 25](captures/25-angular-bill-details.png)  
-*Figure 25 : Client Angular — détails d'une facture*
+Le client Angular `ecom-web-app` consomme les micro-services uniquement à travers la Gateway (CORS autorisé pour `http://localhost:4200` avec un `CorsWebFilter`). Il propose quatre pages : la liste des produits, la liste des clients, les factures d'un client et le détail d'une facture.
 
 ---
 
@@ -164,16 +167,16 @@ Ordre de démarrage :
 1. `discovery-service` (8761)
 2. `config-service` (9999)
 3. `customer-service` (8081) et `inventory-service` (8082)
-4. `billing-service` (8083)
+4. `billing-service` (8083), une fois customer et inventory visibles dans Eureka
 5. `gateway-service` (8888)
 6. Client Angular :
    ```bash
    cd ecom-web-app
    npm install
-   ng serve
+   npx ng serve
    ```
    puis ouvrir `http://localhost:4200`
 
 ## 12. Conclusion
 
-Cette activité a permis de mettre en place une architecture micro-services complète avec Spring Cloud : des services indépendants avec leur propre base de données, un annuaire Eureka pour la découverte des services, une Gateway avec routage statique puis dynamique, une communication entre services avec OpenFeign, une configuration centralisée avec Spring Cloud Config et un client Angular qui passe par la Gateway.
+Cette activité a permis de mettre en place une architecture micro-services avec Spring Cloud : des services indépendants avec leur propre base de données, une Gateway avec routage statique et dynamique, un annuaire Eureka pour la découverte des services, une communication entre services avec OpenFeign, une configuration centralisée sur Git avec rechargement à chaud, et un client Angular qui passe par la Gateway.
